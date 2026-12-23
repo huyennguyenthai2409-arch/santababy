@@ -43,7 +43,7 @@ const loadV = () => voices = synth?.getVoices() || []; loadV(); synth?.addEventL
 let sayN = 0;
 const local = (t, lang, rate) => new Promise((ok, no) => {
   if (!synth) return no(); const u = new SpeechSynthesisUtterance(t); u.lang = lang === 'zh' ? 'zh-CN' : 'en-US'; u.rate = rate;
-  const v = voices.find(v => v.lang.replace('_', '-').startsWith(u.lang)) || voices.find(v => v.lang.startsWith(lang)); if (v) u.voice = v;
+  const v = voices.find(v => v.lang.replace('_', '-').startsWith(u.lang)) || voices.find(v => v.lang.startsWith(lang)); if (v) u.voice = v; else if (lang === 'zh' && voices.length) return no({ code: 'no_zh' }); // never read Chinese with another language's voice
   u.onend = ok; u.onerror = no; synth.speak(u);
 });
 // lines: [{text, lang, voice}]. A Chinese system voice reads single syllables most reliably, so it goes first for Chinese.
@@ -55,7 +55,7 @@ async function say(lines, rate = 1) {
     else for (const l of lines) { if (n !== sayN) return; await local(l.text, l.lang, rate); }
   } catch (e) { if (n === sayN && !['stopped', 'viewer_stopped', 'interrupted', 'replaced'].includes(e?.code || e?.error)) {
     if (cap.tts && synth && !zh) { try { for (const l of lines) { if (n !== sayN) return; await local(l.text, l.lang, rate); } return; } catch {} }
-    if (n === sayN) toast('Không phát được âm thanh ở đây. Kiểm tra âm lượng hoặc thử mở bằng Chrome.'); } }
+    if (n === sayN) toast(e?.code === 'no_zh' ? 'Trình duyệt này chưa có giọng tiếng Trung. Hãy mở web bằng Chrome hoặc Edge.' : 'Không phát được âm thanh ở đây. Kiểm tra âm lượng hoặc thử mở bằng Chrome.'); } }
 }
 const stopSay = () => { sayN++; synth?.cancel(); try { cap.tts?.stop(); } catch {} };
 const V = { A: 'airy', B: 'rounded' };
