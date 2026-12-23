@@ -8,7 +8,7 @@ const DAY = 864e5, GAPS = [0, 1, 3, 7, 16, 35, 80];
 let toastT; const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 3200); };
 
 /* ---------- Saved progress: this browser at once, the person's private database when available ---------- */
-let S = { srs: {}, done: {}, days: {} }, mine = [];
+let S = { srs: {}, done: {}, days: {}, log: {} }, mine = [];
 const KEY = 'santap-v1';
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) { S = { ...S, ...o.S }; mine = o.mine || []; } } catch {}
 let cap = {}, coll = null, synced = false, saveT;
@@ -17,12 +17,14 @@ function merge(r) {
   for (const [k, v] of Object.entries(r?.srs || {})) if (!S.srs[k] || v.t > S.srs[k].t) S.srs[k] = { ...v };
   for (const [k, v] of Object.entries(r?.done || {})) S.done[k] ||= v;
   for (const [k, v] of Object.entries(r?.days || {})) S.days[k] = Math.max(S.days[k] || 0, v);
+  for (const [k, v] of Object.entries(r?.log || {})) { const o = S.log[k] ||= {}; for (const [t, n] of Object.entries(v)) o[t] = Math.max(o[t] || 0, n); }
 }
 function save() {
   keepLocal(); clearTimeout(saveT);
   if (coll && synced) saveT = setTimeout(() => coll.doc('progress').set(JSON.parse(JSON.stringify(S))).catch(() => toast('Chưa đồng bộ được, tiến độ vẫn lưu trên máy này.')), 900);
 }
-const act = () => { const k = dayKey(); S.days[k] = (S.days[k] || 0) + 1; };
+const act = what => { const k = dayKey(), o = S.log[k] ||= {}, t = what || (/^zh/.test(route) ? 'zh' : route === 'review' ? 'rev' : 'en'); S.days[k] = (S.days[k] || 0) + 1; o[t] = (o[t] || 0) + 1; };
+const GOAL = 5, todayLog = () => S.log[dayKey()] || {};
 function streak() { let n = 0, d = new Date(); if (!S.days[dayKey(d)]) d.setDate(d.getDate() - 1); while (S.days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
 
 /* ---------- Cards ---------- */
@@ -30,6 +32,8 @@ const DECK = {};
 function buildDeck() {
   EN.forEach(l => l.phrases.forEach(([a, b]) => DECK['e:' + a] = { k: 'en', a, b }));
   [...CASES, ...mine].forEach(c => c.terms.forEach(([a, b, z, p]) => DECK['e:' + a] = { k: 'en', a, b, z, p }));
+  POSTS.forEach(([, , , a, b]) => DECK['e:' + a] ||= { k: 'en', a, b });
+  READS.forEach(d => d[3].forEach(([a, b]) => DECK['e:' + a] ||= { k: 'en', a, b }));
   HV.forEach(([z, p, h, b]) => DECK['z:' + z] = { k: 'zh', a: z, p, h, b });
   ZH.forEach(l => l.words.forEach(([z, p, h, b]) => DECK['z:' + z] = { k: 'zh', a: z, p, h, b }));
 }
@@ -131,33 +135,72 @@ function check(id) { const t = targets[id]; if (!t) return; U.res[id] = compare(
 const topicRow = () => `<div class="chips" role="group" aria-label="Lọc theo chủ đề">${[['', 'Tất cả'], ...Object.entries(TOPICS)].map(([k, n]) => `<button data-a="topic" data-k="${k}" aria-pressed="${U.topic === k}">${n}</button>`).join('')}</div>`;
 const tick = id => S.done[id] ? '<span class="tick">Đã học</span>' : '';
 
+const IC = {
+  finance: '<path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-7"/>', beauty: '<path d="M9 11h6v9H9zM10 11V6l4-3v8"/>', badminton: '<circle cx="12" cy="18" r="3"/><path d="M10 15.500 6 4h12l-4 11.500M8 9h8M12 4v11"/>', travel: '<path d="M3 13l18-9-6 17-3.500-7zM11.500 14 21 4"/>',
+  book: '<path d="M12 6c-2-1.700-5-2-8-1.500V19c3-.5 6-.2 8 1.500 2-1.700 5-2 8-1.500V4.500C17 4 14 4.300 12 6zM12 6v14"/>', cards: '<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 4h10a2 2 0 0 1 2 2v10"/>', done: '<path d="M5 12.500l4.500 4.500L19 7.500"/>' };
+const tile = k => `<span class="tile" aria-hidden="true">${k === 'zh' ? '<span lang="zh">文</span>' : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`}</span>`;
+const KIND = { joke: 'Truyện cười', story: 'Chuyện ngắn', fact: 'Sự thật thú vị' };
+function dailyOf(back = 0) { const d = new Date(); d.setDate(d.getDate() - back); const n = Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); return { d, post: POSTS[n % POSTS.length], read: READS[n % READS.length] }; }
+function dailyView() {
+  const { d, post: [id, who, why, ph, vi], read: [k, title, text, words] } = dailyOf(U.back || 0), url = `https://x.com/${who}/status/${id}`, w = [[ph, vi], ...words];
+  return `<section class="band gap" id="daily" data-p><div class="row" style="justify-content:space-between"><div><h2>Đọc mỗi ngày</h2><p class="soft">${d.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' })}</p></div><div class="row">${btn('back', 'Hôm trước', '', `data-d="1" ${(U.back || 0) >= 6 ? 'disabled' : ''}`)}${U.back ? btn('back', 'Hôm sau', '', 'data-d="-1"') : ''}</div></div>
+  <div class="daily" data-p><article class="paper stack" data-p><div class="stack"><h3>Từ X: @${who}</h3><p>${why}</p></div>${embeds ? `<div class="xpost" data-x="${id}"><p class="soft">Đang tải bài từ X...</p></div>` : ''}<p><a href="${url}" target="_blank" rel="noopener" ${embeds ? '' : 'class="btn"'}>Mở bài này trên X</a></p></article>
+  <article class="paper tint stack"><div class="row" style="justify-content:space-between"><p><b>${KIND[k]}</b></p><div class="row">${btn('daysay', 'Nghe')}${btn('dayslow', 'Chậm')}</div></div><h2 lang="en">${esc(title)}</h2><div lang="en" class="story">${text.map(t => `<p>${esc(t)}</p>`).join('')}</div></article></div>
+  <div class="daily" data-p><ul class="paper vocab">${w.map(([a, b]) => `<li>${spk(a)}<div><b lang="en">${esc(a)}</b><br>${esc(b)}</div></li>`).join('')}</ul><div class="stack" style="align-self:center"><p>Kể lại chuyện này thành tiếng cho một người bạn, chỉ dùng hai hoặc ba câu.</p><div>${!U.back && todayLog().read ? '<p class="tick">Đã đọc hôm nay, 3 cụm từ đã vào ôn tập.</p>' : btn('dayread', U.back ? 'Lưu 3 cụm từ vào ôn tập' : 'Đọc xong, lưu 3 cụm từ', 'main')}</div></div></div></section>`;
+}
+// Real posts are drawn by X itself. claude.ai blocks outside scripts, so there the page only links to the post.
+const embeds = !window.claude?.use; let xjs;
+function drawPost() {
+  const box = document.querySelector('[data-x]:not([data-on])'); if (!box || !embeds) return; box.dataset.on = 1;
+  xjs ||= new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'https://platform.twitter.com/widgets.js'; e.async = true; e.onload = () => window.twttr ? twttr.ready(ok) : no(); e.onerror = no; document.head.append(e); });
+  const t = document.documentElement.dataset.theme, dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches;
+  const fail = () => { const p = box.querySelector('p'); if (p) p.textContent = 'Không tải được bài ở đây. Bấm link bên dưới để đọc trên X.'; };
+  xjs.then(w => { const at = document.createElement('div'); box.append(at); const late = setTimeout(fail, 20000); return w.widgets.createTweet(box.dataset.x, at, { dnt: true, conversation: 'none', theme: dark ? 'dark' : 'light' }).then(el => { clearTimeout(late); el ? box.querySelector('p')?.remove() : fail(); }); }).catch(fail);
+}
+// Replace only what changed, so a loaded post is not thrown away by an unrelated click
+function patch(old, now) {
+  const a = [...old.children], b = [...now.children];
+  if (a.length !== b.length) return old.replaceChildren(...now.childNodes);
+  b.forEach((n, i) => { const o = a[i], h = n.outerHTML; n._h = h; if (o._h === h) return; if (n.hasAttribute('data-p') && o.hasAttribute('data-p') && n.tagName === o.tagName) { patch(o, n); o._h = h; } else o.replaceWith(n); });
+}
+const seal = el => [...el.children].forEach(c => { c._h = c.outerHTML; if (c.hasAttribute('data-p')) seal(c); });
+
 /* ---------- State of the page ---------- */
 let U = { step: 0, topic: '', drafts: {}, ans: {}, order: {}, res: {}, show: {}, chat: {}, fb: {}, tone: null, zq: null, flip: false, busy: '' };
-let route = 'today';
+let route = 'today', drawn = '';
 const allCases = () => [...mine, ...CASES];
 const views = {
  today() {
-  const e = EN.find(l => !S.done['en-' + l.id]) || EN[0], toneDone = S.done['zh-tones'], z = ZH.find(l => !S.done['zh-' + l.id]) || ZH[0], d = due().length, n = streak(), c = allCases().find(c => !S.done['case-' + c.id]) || CASES[0];
-  return `<section class="band berry"><h1>Bốn thanh điệu là bốn đường cầu</h1><p style="margin-top:12px;max-width:60ch">Cùng âm “ma”, đổi đường bay là đổi nghĩa. Bấm từng ô để nghe, rồi đọc theo.</p>
-  <div class="court">${TONES[0].map(([h, p, m], i) => `<button data-a="say" data-t="${h}" data-l="zh">${fly(i)}<b>${p} <span lang="zh" style="font-size:24px">${h}</span></b><span>${TONE_INFO[i][1]}. Nghĩa: ${m}</span></button>`).join('')}</div></section>
-  <section class="band"><div class="row" style="justify-content:space-between"><h2>Buổi tập hôm nay</h2><p class="soft">${n ? `${n} ngày liên tiếp` : 'Làm xong một mục là tính một ngày'}</p></div>
-  <ol class="today">
-   <li><p class="soft small">English, nghe và nói</p><h3 lang="en">${esc(e.title)}</h3><p>${esc(e.vi)}</p><a class="btn main" href="#en-${e.id}">Bắt đầu nghe</a></li>
-   <li><p class="soft small">中文, từ số 0</p>${toneDone ? `<h3>${esc(z.title)} <span lang="zh">${z.hz}</span></h3><p>${z.words.length} từ và một đoạn hội thoại ngắn.</p><a class="btn main" href="#zh-${z.id}">Vào bài</a>` : `<h3>Luyện tai với 4 thanh điệu</h3><p>Học phần này trước, mọi bài sau sẽ dễ hơn hẳn.</p><a class="btn main" href="#zh-tones">Luyện thanh điệu</a>`}</li>
-   <li class="${d ? '' : 'ok'}"><p class="soft small">Ôn tập</p><h3>${d ? `${d} thẻ đến hạn` : 'Chưa có thẻ nào đến hạn'}</h3><p>${d ? 'Ôn đúng lúc sắp quên để nhớ lâu.' : 'Học xong một bài, từ mới sẽ tự vào đây.'}</p>${d ? '<a class="btn main" href="#review">Ôn ngay</a>' : ''}</li>
-  </ol></section>
-  <section class="band blush"><p class="soft small">${TOPICS[c.topic]}, case thật</p><h2 lang="en" style="margin:4px 0 8px">${esc(c.title)}</h2><p style="max-width:64ch;margin-bottom:18px">${esc(c.vi)}. Nghe câu chuyện bằng tiếng Anh, rồi kể lại trong 60 giây.</p><a class="btn" href="#case-${esc(c.id)}">Nghe case này</a></section>`;
+  const L = todayLog(), d = due().length, n = streak(), toneDone = S.done['zh-tones'];
+  const e = EN.find(l => !S.done['en-' + l.id]) || EN[0], z = ZH.find(l => !S.done['zh-' + l.id]) || ZH[0], c = allCases().find(c => !S.done['case-' + c.id]) || CASES[0];
+  const tasks = [
+   { k: 'read', ok: !!L.read, name: 'Đọc một mẩu vui', what: 'Bài trên X và chuyện hôm nay', at: 'daily', cls: 'badminton', ic: 'book' },
+   { k: 'en', ok: L.en >= GOAL, name: 'Nghe và nói', what: e.title, lang: 'en', at: 'en-' + e.id, cls: e.topic, ic: e.topic, n: L.en },
+   { k: 'zh', ok: L.zh >= GOAL, name: 'Tiếng Trung', what: toneDone ? z.title : 'Luyện tai với 4 thanh điệu', at: toneDone ? 'zh-' + z.id : 'zh-tones', cls: toneDone ? z.topic : 'beauty', ic: 'zh', n: L.zh },
+   ...(d || L.rev ? [{ k: 'rev', ok: !d, name: 'Ôn tập', what: d ? d + ' thẻ đến hạn' : 'Đã ôn hết', at: 'review', cls: 'travel', ic: 'cards' }] : []),
+  ];
+  const left = tasks.filter(t => !t.ok), next = left[0], ok = tasks.length - left.length, h = new Date().getHours(), R = 2 * Math.PI * 52;
+  const mon = new Date(); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+  return `<section class="band hero"><div class="stack"><h1>${h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'}</h1>
+   <p style="font-size:18px">${next ? `Còn ${left.length} việc nhỏ cho hôm nay. Bắt đầu với: ${next.name.toLowerCase()}.` : 'Bạn đã xong mọi việc hôm nay. Nghe thêm một case nếu còn hứng.'}</p>
+   <div class="row"><button class="btn main" data-a="goto" data-to="${next ? next.at : 'case-' + esc(c.id)}">${next ? 'Học tiếp' : 'Nghe một case'}</button></div></div>
+   <div class="score"><svg viewBox="0 0 120 120" role="img" aria-label="Xong ${ok} trên ${tasks.length} việc"><circle cx="60" cy="60" r="52" fill="none" stroke="#ffffff40" stroke-width="11"/><circle cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${ok ? R * ok / tasks.length : 0} ${R}" transform="rotate(-90 60 60)" ${ok ? '' : 'opacity="0"'}/><text x="60" y="69" text-anchor="middle" fill="#fff" font-size="29" font-weight="800">${ok}/${tasks.length}</text></svg>
+   <div><ol class="week">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((w, i) => { const x = new Date(mon); x.setDate(mon.getDate() + i); const k = dayKey(x); return `<li class="${S.days[k] ? 'on' : ''} ${k === dayKey() ? 'now' : ''}"><i></i>${w}</li>`; }).join('')}</ol><p>${n > 1 ? `${n} ngày liên tiếp` : 'Học mỗi ngày để nối chuỗi'}</p></div></div></section>
+  <section class="band tasks-band"><ol class="tasks" style="--n:${tasks.length}">${tasks.map(t => `<li><button class="t-${t.cls} ${t.ok ? 'ok' : ''}" data-a="goto" data-to="${t.at}">${tile(t.ok ? 'done' : t.ic)}<span><b>${t.name}</b><span ${t.lang ? 'lang="en"' : ''}>${esc(t.what)}</span>${t.n && !t.ok ? `<small>${t.n} trên ${GOAL} lượt</small>` : t.ok ? '<small>Đã xong</small>' : ''}</span></button></li>`).join('')}</ol></section>
+  ${dailyView()}
+  <section class="band blush"><div class="t-${c.topic} row" style="gap:18px;flex-wrap:nowrap">${tile(c.topic)}<div><p class="soft small">Case thật tiếp theo</p><h2 lang="en"><a href="#case-${esc(c.id)}" style="color:inherit">${esc(c.title)}</a></h2><p>${esc(c.vi)}</p></div></div></section>`;
  },
  english() { return `<section class="band gap"><div class="stack"><h1>English: nghe được, nói được</h1><p style="max-width:62ch">Mỗi tình huống đi theo bốn bước: nghe không nhìn chữ, chép chính tả, nói theo, rồi nhập vai.</p></div>${topicRow()}
-  <div class="list">${EN.filter(l => !U.topic || l.topic === U.topic).map(l => `<a href="#en-${l.id}"><div><h3 lang="en">${esc(l.title)}</h3><p class="soft small">${TOPICS[l.topic]}. ${esc(l.vi)}</p></div>${tick('en-' + l.id)}</a>`).join('')}</div></section>`; },
- chinese() { return `<section class="band gap"><div class="stack"><h1>Tiếng Trung từ số 0</h1><p style="max-width:62ch">Bạn có sẵn hai lợi thế: tiếng Việt cũng có thanh điệu, và rất nhiều từ tài chính là từ Hán-Việt.</p></div>
+  <div class="list">${EN.filter(l => !U.topic || l.topic === U.topic).map(l => `<a class="t-${l.topic}" href="#en-${l.id}">${tile(l.topic)}<div><h3 lang="en">${esc(l.title)}</h3><p class="soft small">${TOPICS[l.topic]}. ${esc(l.vi)}</p></div>${tick('en-' + l.id)}</a>`).join('')}</div></section>`; },
+ chinese() { return `<section class="band berry"><h1>Tiếng Trung từ số 0</h1><p style="margin-top:12px;max-width:62ch">Bốn thanh điệu là bốn đường cầu. Cùng âm “ma”, đổi đường bay là đổi nghĩa. Bấm từng ô để nghe, rồi đọc theo.</p>
+  <div class="court">${TONES[0].map(([h, p, m], i) => `<button data-a="say" data-t="${h}" data-l="zh">${fly(i)}<b>${p} <span lang="zh" style="font-size:24px">${h}</span></b><span>${TONE_INFO[i][1]}. Nghĩa: ${m}</span></button>`).join('')}</div></section><section class="band gap">
   <div class="list"><a href="#zh-tones"><span class="hz" lang="zh">声调</span><div><h3>4 thanh điệu</h3><p class="soft small">Nghe và đoán, học đầu tiên</p></div>${tick('zh-tones')}</a><a href="#zh-pinyin"><span class="hz" lang="zh">拼音</span><div><h3>Pinyin cho người Việt</h3><p class="soft small">Các âm dễ đọc sai nhất</p></div>${tick('zh-pinyin')}</a></div>
-  <div><h2>12 bài vỡ lòng</h2><div class="list">${ZH.map(l => `<a href="#zh-${l.id}"><span class="hz" lang="zh">${l.hz}</span><div><h3>${esc(l.title)}</h3><p class="soft small">${l.words.length} từ</p></div>${tick('zh-' + l.id)}</a>`).join('')}</div></div></section>
+  <div><h2>12 bài vỡ lòng</h2><div class="list">${ZH.map(l => `<a class="t-${l.topic}" href="#zh-${l.id}"><span class="hz" lang="zh">${l.hz}</span><div><h3>${esc(l.title)}</h3><p class="soft small">${l.words.length} từ</p></div>${tick('zh-' + l.id)}</a>`).join('')}</div></div></section>
   <section class="band blush stack"><h2>Từ bạn đã biết một nửa</h2><p style="max-width:62ch">Đọc âm Hán-Việt là đoán được nghĩa. Bạn chỉ cần học cách phát âm.</p><ul class="words">${HV.map(([z, p, h, m]) => `<li>${spk(z, 'zh')}<div><span class="zh" lang="zh">${z}</span><span class="py">${p}</span><br><span class="small">${h}${h !== m ? ` → ${m}` : ''}</span></div></li>`).join('')}</ul>${btn('addhv', 'Thêm cả nhóm vào ôn tập')}</section>`; },
  cases() { const on = cap.search;
   return `<section class="band gap"><div class="stack"><h1>Case thật, kể bằng tiếng Anh</h1><p style="max-width:62ch">Nghe chuyện của doanh nghiệp, thương hiệu, trận đấu và điểm đến có thật. Mỗi case có thuật ngữ Anh, Trung, Việt và nguồn để đọc thêm.</p></div>
   <div class="note stack"><h2>Tạo case mới từ tin tức</h2>${on ? `<p>Claude tìm tin gần đây trên web rồi viết thành bài nghe đúng trình độ của bạn. Hãy mở nguồn để kiểm tra số liệu quan trọng.</p><div class="chips" role="group" aria-label="Chủ đề của case mới">${Object.entries(TOPICS).map(([k, n]) => `<button data-a="gentopic" data-k="${k}" aria-pressed="${(U.gt || 'finance') === k}">${n}</button>`).join('')}</div><div class="row"><input type="text" id="gen-ask" style="flex:1 1 240px;width:auto" aria-label="Muốn nghe về điều gì" placeholder="Tuỳ chọn: một công ty, sản phẩm, giải đấu..." value="${esc(U.drafts['gen-ask'] || '')}">${btn('gen', U.busy === 'gen' ? 'Đang tìm và viết...' : 'Tạo case', 'main', U.busy === 'gen' ? 'disabled' : '')}</div>` : '<p>Tính năng này chỉ có trong bản mở trên claude.ai, vì cần Claude tìm tin và viết bài.</p>'}</div>
-  ${topicRow()}<div class="list">${allCases().filter(l => !U.topic || l.topic === U.topic).map(l => `<a href="#case-${esc(l.id)}"><div><h3 lang="en">${esc(l.title)}</h3><p class="soft small">${TOPICS[l.topic]}. ${esc(l.vi)}</p></div>${tick('case-' + l.id)}</a>`).join('')}</div></section>`; },
+  ${topicRow()}<div class="list">${allCases().filter(l => !U.topic || l.topic === U.topic).map(l => `<a class="t-${l.topic}" href="#case-${esc(l.id)}">${tile(l.topic)}<div><h3 lang="en">${esc(l.title)}</h3><p class="soft small">${TOPICS[l.topic]}. ${esc(l.vi)}</p></div>${tick('case-' + l.id)}</a>`).join('')}</div></section>`; },
  review() { const q = due(), id = q[0], total = Object.keys(S.srs).length;
   if (!id) { const next = Object.entries(S.srs).filter(([k]) => DECK[k]).map(([, v]) => v.due).sort((a, b) => a - b)[0];
    return `<section class="band gap narrow"><h1>${total ? 'Xong phần ôn hôm nay' : 'Chưa có thẻ nào'}</h1><p>${total ? `Bạn đang giữ ${total} thẻ. Thẻ kế tiếp đến hạn ${new Date(next).toLocaleString('vi-VN', { weekday: 'long', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' })}.` : 'Học xong bất kỳ bài nào, từ và cụm từ của bài sẽ tự vào đây. Hoặc bắt đầu ngay với nhóm từ Hán-Việt.'}</p><div class="row">${total ? '<a class="btn main" href="#english">Học bài mới</a>' : btn('addhv', 'Thêm 18 từ Hán-Việt', 'main') + '<a class="btn" href="#zh-tones">Luyện thanh điệu</a>'}</div></section>`; }
@@ -224,7 +267,8 @@ function find() { const [k, ...r] = route.split('-'), i = r.join('-');
   if (k === 'en') return ['en', EN.find(l => l.id === i)]; if (k === 'zh') return ['zh', ZH.find(l => l.id === i)]; if (k === 'case') return ['case', allCases().find(l => l.id === i)]; return []; }
 function render(keep) {
   const f = document.activeElement?.id, y = scrollY, [k, l] = find(); 
-  main.innerHTML = route === 'zh-tones' ? toneView() : route === 'zh-pinyin' ? pinyinView() : l ? { en: enView, zh: zhView, case: caseView }[k](l) : (views[route] || views.today)();
+  const box = document.createElement('main'); box.innerHTML = route === 'zh-tones' ? toneView() : route === 'zh-pinyin' ? pinyinView() : l ? { en: enView, zh: zhView, case: caseView }[k](l) : (views[route] || views.today)();
+  seal(box); if (keep && route === drawn) patch(main, box); else main.replaceChildren(...box.children); drawn = route; drawPost();
   const tab = { en: 'english', zh: 'chinese', case: 'cases' }[route.split('-')[0]] || route;
   document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (keep) { scrollTo(0, y); if (f) document.getElementById(f)?.focus({ preventScroll: true }); } paintMic();
@@ -264,6 +308,7 @@ Exactly 3 terms, 2 questions, 1 to 3 sources.`, { webSearch: true });
 }
 
 /* ---------- Actions ---------- */
+const sayDay = rate => { const { read } = dailyOf(U.back || 0); say(read[2].map(t => ({ text: t, lang: 'en', voice: 'airy' })), rate); };
 const copy = t => navigator.clipboard.writeText(t).then(() => toast('Đã chép. Dán vào chatbot để bắt đầu.'), () => toast('Trình duyệt không cho chép tự động.'));
 const A = {
   say: d => { say([{ text: d.t, lang: d.l, voice: d.v || undefined }], d.l === 'zh' ? .8 : 1); },
@@ -291,6 +336,9 @@ const A = {
   copyrole: () => copy(rolePrompt(find()[1]) + ' Start the conversation now. When I say "feedback", stop the role-play. ' + FB),
   copytalk: d => { const t = (U.drafts[d.id] || '').trim(); if (t.length < 20) return toast('Nói hoặc gõ ít nhất hai câu nhé.'); copy(`${LEVEL} ${FB}\n\nSpeaking task: ${find()[1].talk}\nLearner said: ${JSON.stringify(t)}`); },
   gen: generate,
+  goto: d => { if (d.to === 'daily') $('#daily').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); else location.hash = d.to; },
+  back: d => { stopSay(); U.back = Math.max(0, Math.min(6, (U.back || 0) + +d.d)); render(true); }, daysay: () => sayDay(1), dayslow: () => sayDay(.75),
+  dayread: () => { const { post, read } = dailyOf(U.back || 0), n = addCards(['e:' + post[3], ...read[3].map(w => 'e:' + w[0])]); act(U.back ? 'old' : 'read'); save(); toast(n ? `Đã lưu ${n} cụm từ vào ôn tập.` : 'Các cụm này đã có trong ôn tập.'); render(true); },
 };
 function play(rate) { const [k, l] = find(); if (!l) return;
   say(k === 'en' ? l.say.map(([w, t]) => ({ text: t, lang: 'en', voice: V[w] })) : k === 'zh' ? l.say.map(([w, t]) => ({ text: t, lang: 'zh' })) : l.text.map(t => ({ text: t, lang: 'en', voice: 'airy' })), k === 'zh' ? rate * .85 : rate); }
