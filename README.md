@@ -7,6 +7,7 @@ Web học tiếng Anh (nghe, nói) và tiếng Trung từ số 0, qua các chủ
 - `daily.js`: bài trên X và mẩu chuyện đọc mỗi ngày
 - `news.js`: case mới từ tin tức, thêm hằng tuần, mới nhất ở trên cùng
 - `tools/check.js`: chạy `node tools/check.js` trước khi đẩy code, để kiểm tra nội dung và đổi phiên bản file
+- `sw.js`, `manifest.json`, `icon.png`: thông báo khi web đang mở và cài web như app
 - `app.js`: phần chạy của app
 
 Không cần cài đặt hay build. Chạy thử trên máy: `python3 -m http.server`, rồi mở http://localhost:8000.
