@@ -1,5 +1,6 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff8f5,#1a0a12);--card:light-dark(#fff,#2a121e);--ink:light-dark(#2d0f1e,#ffeef0);--soft:light-dark(#76505f,#d6adb8);--berry:light-dark(#b3174f,#8c123f);--coral:light-dark(#d0384a,#a92c40);--blush:light-dark(#ffe6e1,#3b1524);--line:light-dark(#f2d3d1,#54263a);--blue:light-dark(#b3174f,#ff9db3);--onblue:light-dark(#fff,#3a0418);--link:light-dark(#b3174f,#ffb0c0);--shade:light-dark(#b3174f1a,#0006)}
 .t-finance{--t:light-dark(#0b6e78,#7fdbe2);--tb:light-dark(#d5f1f0,#0f3a40)}.t-beauty{--t:light-dark(#b3174f,#ffa3ba);--tb:light-dark(#ffdde6,#511630)}.t-badminton{--t:light-dark(#3a49c9,#b4bfff);--tb:light-dark(#e2e6ff,#252a63)}.t-travel{--t:light-dark(#a34a00,#ffbf85);--tb:light-dark(#ffe6c9,#4f2a0b)}
+.t-food{--t:light-dark(#4b6900,#c8e27d);--tb:light-dark(#eaf3c8,#2c3b08)}.t-film{--t:light-dark(#7a2fb0,#dcb3ff);--tb:light-dark(#f0e1ff,#3d1b59)}.t-mind{--t:light-dark(#08703f,#86e0b2);--tb:light-dark(#d5f3e2,#0d3f28)}.t-tech{--t:light-dark(#0a62a8,#93cdff);--tb:light-dark(#daecff,#0f3557)}.t-mystery{--t:light-dark(#504d6b,#cac8e8);--tb:light-dark(#e7e5f1,#312f47)}.t-culture{--t:light-dark(#745900,#ecd16e);--tb:light-dark(#fbeec1,#433606)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:80px}
