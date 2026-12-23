@@ -31,7 +31,7 @@ function streak() { let n = 0, d = new Date(); if (!S.days[dayKey(d)]) d.setDate
 const DECK = {};
 function buildDeck() {
   EN.forEach(l => l.phrases.forEach(([a, b]) => DECK['e:' + a] = { k: 'en', a, b }));
-  [...CASES, ...mine].forEach(c => c.terms.forEach(([a, b, z, p]) => DECK['e:' + a] = { k: 'en', a, b, z, p }));
+  [...CASES, ...NEWS, ...mine].forEach(c => c.terms.forEach(([a, b, z, p]) => DECK['e:' + a] = { k: 'en', a, b, z, p }));
   POSTS.forEach(([, , , a, b]) => DECK['e:' + a] ||= { k: 'en', a, b });
   READS.forEach(d => d[3].forEach(([a, b]) => DECK['e:' + a] ||= { k: 'en', a, b }));
   HV.forEach(([z, p, h, b]) => DECK['z:' + z] = { k: 'zh', a: z, p, h, b });
@@ -168,7 +168,8 @@ const seal = el => [...el.children].forEach(c => { c._h = c.outerHTML; if (c.has
 /* ---------- State of the page ---------- */
 let U = { step: 0, topic: '', drafts: {}, ans: {}, order: {}, res: {}, show: {}, chat: {}, fb: {}, tone: null, zq: null, flip: false, busy: '' };
 let route = 'today', drawn = '';
-const allCases = () => [...mine, ...CASES];
+const allCases = () => [...mine, ...NEWS, ...CASES];
+const caseList = a => `<div class="list">${a.filter(l => !U.topic || l.topic === U.topic).map(l => `<a class="t-${l.topic}" href="#case-${esc(l.id)}">${tile(l.topic)}<div><h3 lang="en">${esc(l.title)}</h3><p class="soft small">${TOPICS[l.topic]}. ${esc(l.vi)}</p></div>${tick('case-' + l.id)}</a>`).join('')}</div>`;
 const views = {
  today() {
   const L = todayLog(), d = due().length, n = streak(), toneDone = S.done['zh-tones'];
@@ -200,7 +201,8 @@ const views = {
  cases() { const on = cap.search;
   return `<section class="band gap"><div class="stack"><h1>Case thật, kể bằng tiếng Anh</h1><p style="max-width:62ch">Nghe chuyện của doanh nghiệp, thương hiệu, trận đấu và điểm đến có thật. Mỗi case có thuật ngữ Anh, Trung, Việt và nguồn để đọc thêm.</p></div>
   <div class="note stack"><h2>Tạo case mới từ tin tức</h2>${on ? `<p>Claude tìm tin gần đây trên web rồi viết thành bài nghe đúng trình độ của bạn. Hãy mở nguồn để kiểm tra số liệu quan trọng.</p><div class="chips" role="group" aria-label="Chủ đề của case mới">${Object.entries(TOPICS).map(([k, n]) => `<button data-a="gentopic" data-k="${k}" aria-pressed="${(U.gt || 'finance') === k}">${n}</button>`).join('')}</div><div class="row"><input type="text" id="gen-ask" style="flex:1 1 240px;width:auto" aria-label="Muốn nghe về điều gì" placeholder="Tuỳ chọn: một công ty, sản phẩm, giải đấu..." value="${esc(U.drafts['gen-ask'] || '')}">${btn('gen', U.busy === 'gen' ? 'Đang tìm và viết...' : 'Tạo case', 'main', U.busy === 'gen' ? 'disabled' : '')}</div>` : '<p>Tính năng này chỉ có trong bản mở trên claude.ai, vì cần Claude tìm tin và viết bài.</p>'}</div>
-  ${topicRow()}<div class="list">${allCases().filter(l => !U.topic || l.topic === U.topic).map(l => `<a class="t-${l.topic}" href="#case-${esc(l.id)}">${tile(l.topic)}<div><h3 lang="en">${esc(l.title)}</h3><p class="soft small">${TOPICS[l.topic]}. ${esc(l.vi)}</p></div>${tick('case-' + l.id)}</a>`).join('')}</div></section>`; },
+  ${topicRow()}${mine.length ? `<div><h2>Case bạn đã tạo</h2>${caseList(mine)}</div>` : ''}
+  <div><h2>Mới cập nhật</h2><p class="soft">Lần gần nhất: ${NEWS[0].date.split('-').reverse().join('/')}</p>${caseList(NEWS)}</div><div><h2>Kinh điển</h2>${caseList(CASES)}</div></section>`; },
  review() { const q = due(), id = q[0], total = Object.keys(S.srs).length;
   if (!id) { const next = Object.entries(S.srs).filter(([k]) => DECK[k]).map(([, v]) => v.due).sort((a, b) => a - b)[0];
    return `<section class="band gap narrow"><h1>${total ? 'Xong phần ôn hôm nay' : 'Chưa có thẻ nào'}</h1><p>${total ? `Bạn đang giữ ${total} thẻ. Thẻ kế tiếp đến hạn ${new Date(next).toLocaleString('vi-VN', { weekday: 'long', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' })}.` : 'Học xong bất kỳ bài nào, từ và cụm từ của bài sẽ tự vào đây. Hoặc bắt đầu ngay với nhóm từ Hán-Việt.'}</p><div class="row">${total ? '<a class="btn main" href="#english">Học bài mới</a>' : btn('addhv', 'Thêm 18 từ Hán-Việt', 'main') + '<a class="btn" href="#zh-tones">Luyện thanh điệu</a>'}</div></section>`; }

@@ -4,6 +4,9 @@ Web học tiếng Anh (nghe, nói) và tiếng Trung từ số 0, qua các chủ
 
 - `index.html`, `style.css`: khung trang và giao diện
 - `data.js`: toàn bộ nội dung bài học, case và danh sách sách. Thêm bài mới ở đây.
+- `daily.js`: bài trên X và mẩu chuyện đọc mỗi ngày
+- `news.js`: case mới từ tin tức, thêm hằng tuần, mới nhất ở trên cùng
+- `tools/check.js`: chạy `node tools/check.js` trước khi đẩy code, để kiểm tra nội dung và đổi phiên bản file
 - `app.js`: phần chạy của app
 
 Không cần cài đặt hay build. Chạy thử trên máy: `python3 -m http.server`, rồi mở http://localhost:8000.
